@@ -44,6 +44,16 @@ function toDateStr(d) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+const WEEKDAY_CN = ['日', '一', '二', '三', '四', '五', '六'];
+
+// 'YYYY-MM-DD' → '2026/12/12(六)'
+function toDateLabel(dateStr) {
+  if (!dateStr) return '';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const wd = new Date(y, m - 1, d).getDay();
+  return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}(${WEEKDAY_CN[wd]})`;
+}
+
 function StepBar({ step, total }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0', marginBottom: '20px' }}>
@@ -343,7 +353,8 @@ function Strategy2Flow({ venue: initialVenue, initialDate, onBack, onDone }) {
       {/* Step 1: 選擇時長 */}
       {step === 1 && (
         <div>
-          <div style={{ fontWeight: '700', fontSize: '16px', marginBottom: '16px' }}>選擇使用時長</div>
+          <div style={{ fontWeight: '700', fontSize: '16px', marginBottom: '4px' }}>選擇使用時長</div>
+          <div style={{ fontSize: '13px', color: '#888', marginBottom: '16px' }}>{toDateLabel(date)}</div>
           {plans.length === 0 && <div style={{ color: '#aaa', textAlign: 'center', padding: '40px' }}>尚未設定方案，請洽場地管理員</div>}
           {plans.map(p => {
             const isSel = selPlan?._id === p._id;
@@ -394,7 +405,7 @@ function Strategy2Flow({ venue: initialVenue, initialDate, onBack, onDone }) {
             選擇開始時間
           </div>
           <div style={{ fontSize: '13px', color: '#888', marginBottom: '16px' }}>
-            {date}・{selPlan?.name}（{selPlan?.durationMinutes === 0 ? '至閉館' : `${selPlan?.durationMinutes} 分鐘`}）
+            {toDateLabel(date)}・{selPlan?.name}（{selPlan?.durationMinutes === 0 ? '至閉館' : `${selPlan?.durationMinutes} 分鐘`}）
           </div>
 
           {slotsLoading && <div style={{ textAlign: 'center', color: '#aaa', padding: '40px' }}>載入中...</div>}

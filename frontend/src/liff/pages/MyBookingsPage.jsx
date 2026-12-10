@@ -295,6 +295,16 @@ export default function MyBookingsPage({ onBack }) {
         const st = getStatusInfo(r.status, r.unpaidExit, r.paymentStatus);
         const dateStr = new Date(r.date).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short' });
         const slotsStr = (r.slots || []).map(s => SLOT_LABELS[s] || s).join(' + ');
+        // 策略二（自由時段）用 durationPlanName/durationMinutes/startTime；
+        // 策略一（固定時段）沿用 planName/slots。兩者都直接秀在卡片上，
+        // 不用再點進去才看得到時長跟開始時間
+        const isS2 = (r.strategy ?? 1) === 2;
+        const planLabel = isS2 ? (r.durationPlanName || '') : (r.planName || slotsStr);
+        const durationLabel = isS2 ? (r.durationMinutes === 0 ? '開館至閉館' : `${r.durationMinutes} 分鐘`) : '';
+        const startTimeSrc = isS2 ? r.startTime : r.expectedCheckIn;
+        const startLabel = startTimeSrc
+          ? new Date(startTimeSrc).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
+          : '';
         return (
           <div
             key={r._id}
@@ -310,7 +320,9 @@ export default function MyBookingsPage({ onBack }) {
                 {st.label}
               </span>
             </div>
-            <div style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>{dateStr} · {r.planName || slotsStr}</div>
+            <div style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>
+              {dateStr} · {planLabel}{durationLabel && `（${durationLabel}）`}{startLabel && ` · 開始 ${startLabel}`}
+            </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ fontSize: '14px', fontWeight: '600', color: '#c0392b' }}>
                 {r.totalPrice > 0 ? `$${r.totalPrice}` : ''}
