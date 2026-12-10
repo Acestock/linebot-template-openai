@@ -301,10 +301,11 @@ export default function MyBookingsPage({ onBack }) {
         const isS2 = (r.strategy ?? 1) === 2;
         const planLabel = isS2 ? (r.durationPlanName || '') : (r.planName || slotsStr);
         const durationLabel = isS2 ? (r.durationMinutes === 0 ? '開館至閉館' : `${r.durationMinutes} 分鐘`) : '';
-        const startTimeSrc = isS2 ? r.startTime : r.expectedCheckIn;
-        const startLabel = startTimeSrc
-          ? new Date(startTimeSrc).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
-          : '';
+        const startSrc = isS2 ? r.startTime : r.expectedCheckIn;
+        const endSrc   = isS2 ? r.endTime   : r.expectedCheckOut;
+        const fmtTime = d => d ? new Date(d).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) : '';
+        const startLabel = fmtTime(startSrc);
+        const endLabel   = fmtTime(endSrc);
         return (
           <div
             key={r._id}
@@ -321,8 +322,13 @@ export default function MyBookingsPage({ onBack }) {
               </span>
             </div>
             <div style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>
-              {dateStr} · {planLabel}{durationLabel && `（${durationLabel}）`}{startLabel && ` · 開始 ${startLabel}`}
+              {dateStr} · {planLabel}{durationLabel && `（${durationLabel}）`}
             </div>
+            {(startLabel || endLabel) && (
+              <div style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>
+                {startLabel}{startLabel && endLabel && ' – '}{endLabel}
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ fontSize: '14px', fontWeight: '600', color: '#c0392b' }}>
                 {r.totalPrice > 0 ? `$${r.totalPrice}` : ''}

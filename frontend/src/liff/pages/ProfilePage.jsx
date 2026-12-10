@@ -677,13 +677,31 @@ function BookingCard({ r, onClick }) {
   const st = getStatusInfo(r.status, r.unpaidExit, r.paymentStatus);
   const dateStr = new Date(r.date).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short' });
   const slotsStr = (r.slots || []).map(s => SLOT_LABELS[s] || s).join(' + ');
+  // 策略二（自由時段）用 durationPlanName/durationMinutes/startTime+endTime；
+  // 策略一（固定時段）沿用 planName/slots + expectedCheckIn/expectedCheckOut。
+  // 兩者都直接秀開始/結束時間在卡片上，不用點進去才看得到
+  const isS2 = (r.strategy ?? 1) === 2;
+  const planLabel = isS2 ? (r.durationPlanName || '') : (r.planName || slotsStr);
+  const durationLabel = isS2 ? (r.durationMinutes === 0 ? '開館至閉館' : `${r.durationMinutes} 分鐘`) : '';
+  const startSrc = isS2 ? r.startTime : r.expectedCheckIn;
+  const endSrc   = isS2 ? r.endTime   : r.expectedCheckOut;
+  const fmtTime = d => d ? new Date(d).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) : '';
+  const startLabel = fmtTime(startSrc);
+  const endLabel   = fmtTime(endSrc);
   return (
     <div onClick={onClick} style={{ background: '#fff', borderRadius: '12px', padding: '14px 16px', marginBottom: '10px', boxShadow: '0 1px 5px rgba(0,0,0,0.07)', cursor: 'pointer' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
         <div style={{ fontWeight: '700', fontSize: '15px' }}>{r.venueName}</div>
         <span style={{ background: st.bg, color: st.color, padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600' }}>{st.label}</span>
       </div>
-      <div style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>{dateStr} · {r.planName || slotsStr}</div>
+      <div style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>
+        {dateStr} · {planLabel}{durationLabel && `（${durationLabel}）`}
+      </div>
+      {(startLabel || endLabel) && (
+        <div style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>
+          {startLabel}{startLabel && endLabel && ' – '}{endLabel}
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ fontSize: '14px', fontWeight: '600', color: '#c0392b' }}>
           {r.mode === 'walkin_short' && r.status === 'checked_in' ? <span style={{ color: '#1565c0' }}>⏱ 計時中</span> : r.totalPrice > 0 ? `$${r.totalPrice}` : ''}
