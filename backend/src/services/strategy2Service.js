@@ -147,10 +147,19 @@ async function checkAndNotifyWaitlist(venueId, dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dayStart = new Date(Date.UTC(y, m - 1, d) - TZ_OFFSET_MS);
   const dayEnd   = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+  const now = new Date();
+
+  // 候補的時段已經過去（startTime 已到或已過）就不該再通知，直接標記過期並從這次檢查中排除。
+  // 這支函式是被「任何一筆預約取消」觸發、對整天重新掃描，若不排除過去時段，
+  // 當天稍晚有其他不相關的取消事件時，會把早就結束的候補也誤判成「現在有空位」而發出過期通知。
+  await WaitlistRequest.updateMany(
+    { venueId, status: 'pending', startTime: { $gte: dayStart, $lt: dayEnd, $lte: now } },
+    { $set: { status: 'expired' } }
+  );
 
   const pendingList = await WaitlistRequest.find({
     venueId, status: 'pending',
-    startTime: { $gte: dayStart, $lt: dayEnd }
+    startTime: { $gte: dayStart, $lt: dayEnd, $gt: now }
   });
   if (!pendingList.length) return;
 

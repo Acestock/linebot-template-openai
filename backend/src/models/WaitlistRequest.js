@@ -15,7 +15,8 @@ const WaitlistRequestSchema = new mongoose.Schema({
   durationPlanId:   { type: mongoose.Schema.Types.ObjectId, ref: 'DurationPlan', default: null },
   durationPlanName: { type: String, default: '' },
   durationMinutes:  { type: Number, default: 0 },
-  status:           { type: String, enum: ['pending', 'notified', 'cancelled'], default: 'pending' },
+  // expired：候補的時段已經過去但一直沒釋出空位（或釋出時已經太晚），自動標記，不再檢查、不會通知
+  status:           { type: String, enum: ['pending', 'notified', 'cancelled', 'expired'], default: 'pending' },
   notifiedAt:       { type: Date, default: null },
   createdAt:        { type: Date, default: Date.now }
 });

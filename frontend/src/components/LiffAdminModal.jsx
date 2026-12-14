@@ -1212,8 +1212,8 @@ function ReservationGanttView({ venues }) {
 }
 
 // ── 空位候補檢視（新增）：後台查看每天有哪些用戶登記了「空位提醒」 ───────────────
-const WAITLIST_STATUS_LABELS = { pending: '等待中', notified: '已通知', cancelled: '已取消' };
-const WAITLIST_STATUS_COLORS = { pending: '#f57c00', notified: '#2e7d32', cancelled: '#999' };
+const WAITLIST_STATUS_LABELS = { pending: '等待中', notified: '已通知', cancelled: '已取消', expired: '已過期' };
+const WAITLIST_STATUS_COLORS = { pending: '#f57c00', notified: '#2e7d32', cancelled: '#999', expired: '#bbb' };
 
 function WaitlistView({ venues }) {
   const [date, setDate]           = useState(toDateInputValue(new Date()));
