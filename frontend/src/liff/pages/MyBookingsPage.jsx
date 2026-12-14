@@ -10,8 +10,8 @@ const STATUS_MAP = {
   unpaid_exit:{ label: '未付款離場', color: '#e65100', bg: '#fff3e0' }
 };
 
-function getStatusInfo(status, unpaidExit) {
-  if (status === 'completed' && unpaidExit) return STATUS_MAP.unpaid_exit;
+function getStatusInfo(status, unpaidExit, paymentStatus) {
+  if (status === 'completed' && unpaidExit && paymentStatus !== 'paid') return STATUS_MAP.unpaid_exit;
   return STATUS_MAP[status] || STATUS_MAP.confirmed;
 }
 
@@ -110,7 +110,7 @@ function DetailView({ r, onBack, onCancelled, onCompleted }) {
     }
   }
 
-  const st = getStatusInfo(localStatus, r.unpaidExit);
+  const st = getStatusInfo(localStatus, r.unpaidExit, localPayStatus);
   const slotsStr = (r.slots || []).map(s => SLOT_LABELS[s] || s).join(' + ');
 
   return (
@@ -292,9 +292,20 @@ export default function MyBookingsPage({ onBack }) {
       ) : list.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '60px', color: '#aaa' }}>尚無預約紀錄</div>
       ) : list.map(r => {
-        const st = getStatusInfo(r.status, r.unpaidExit);
+        const st = getStatusInfo(r.status, r.unpaidExit, r.paymentStatus);
         const dateStr = new Date(r.date).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short' });
         const slotsStr = (r.slots || []).map(s => SLOT_LABELS[s] || s).join(' + ');
+        // 策略二（自由時段）用 durationPlanName/durationMinutes/startTime；
+        // 策略一（固定時段）沿用 planName/slots。兩者都直接秀在卡片上，
+        // 不用再點進去才看得到時長跟開始時間
+        const isS2 = (r.strategy ?? 1) === 2;
+        const planLabel = isS2 ? (r.durationPlanName || '') : (r.planName || slotsStr);
+        const durationLabel = isS2 ? (r.durationMinutes === 0 ? '開館至閉館' : `${r.durationMinutes} 分鐘`) : '';
+        const startSrc = isS2 ? r.startTime : r.expectedCheckIn;
+        const endSrc   = isS2 ? r.endTime   : r.expectedCheckOut;
+        const fmtTime = d => d ? new Date(d).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) : '';
+        const startLabel = fmtTime(startSrc);
+        const endLabel   = fmtTime(endSrc);
         return (
           <div
             key={r._id}
@@ -310,7 +321,14 @@ export default function MyBookingsPage({ onBack }) {
                 {st.label}
               </span>
             </div>
-            <div style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>{dateStr} · {r.planName || slotsStr}</div>
+            <div style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>
+              {dateStr} · {planLabel}{durationLabel && `（${durationLabel}）`}
+            </div>
+            {(startLabel || endLabel) && (
+              <div style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>
+                {startLabel}{startLabel && endLabel && ' – '}{endLabel}
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ fontSize: '14px', fontWeight: '600', color: '#c0392b' }}>
                 {r.totalPrice > 0 ? `$${r.totalPrice}` : ''}
