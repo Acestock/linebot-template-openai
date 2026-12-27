@@ -1443,19 +1443,23 @@ router.delete('/blocked-slots/:id', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// ─── Closure Days（全站公休日）─────────────────────────────────────────────────
+// ─── Closure Days（公休日：全站或指定場地）──────────────────────────────────────
+// ?venueId=<可選>：有帶就只回傳「該場地專屬」+「全站」的公休日；沒帶回傳全部
 router.get('/closure-days', async (req, res) => {
   try {
-    const items = await ClosureDay.find().sort({ date: -1, createdAt: -1 }).lean();
+    const { venueId } = req.query;
+    const filter = venueId ? { venueId: { $in: [null, venueId] } } : {};
+    const items = await ClosureDay.find(filter).sort({ date: -1, createdAt: -1 }).lean();
     res.json(items);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // 支援單日（只填 startDate）或區間（startDate～endDate）；區間會依每一天各自新增一筆紀錄，
 // 讓既有「查詢單日是否公休」的邏輯完全不用修改。
+// venueId（選填）：不帶＝全站公休（所有場地）；帶了＝只影響該場地
 router.post('/closure-days', async (req, res) => {
   try {
-    const { startDate, endDate, reason } = req.body;
+    const { startDate, endDate, reason, venueId } = req.body;
     if (!startDate || !reason) return res.status(400).json({ error: 'startDate, reason 為必填' });
 
     const start = new Date(startDate);
@@ -1467,8 +1471,15 @@ router.post('/closure-days', async (req, res) => {
     const spanDays = Math.round((end - start) / dayMs) + 1;
     if (spanDays > 90) return res.status(400).json({ error: '一次最多只能設定 90 天' });
 
+    let venueName = '';
+    if (venueId) {
+      const venue = await Venue.findById(venueId).lean();
+      if (!venue) return res.status(404).json({ error: '場地不存在' });
+      venueName = venue.name;
+    }
+
     const docs = Array.from({ length: spanDays }, (_, i) =>
-      ({ date: new Date(start.getTime() + i * dayMs), reason })
+      ({ date: new Date(start.getTime() + i * dayMs), reason, venueId: venueId || null, venueName })
     );
     const items = await ClosureDay.insertMany(docs);
     res.json(items);

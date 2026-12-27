@@ -195,8 +195,8 @@ async function getSlotAvailability(venueId, maxCapacity, dateStr) {
   const slotKeys = ['morning', 'afternoon', 'evening'];
   const result = {};
 
-  // 全站公休：三個時段一律回傳已封鎖 + 原因，略過後續查詢
-  const closure = await getActiveClosure(dateStr);
+  // 公休（全站或該場地專屬）：三個時段一律回傳已封鎖 + 原因，略過後續查詢
+  const closure = await getActiveClosure(dateStr, venueId);
   if (closure) {
     for (const slot of slotKeys) {
       result[slot] = { remaining: 0, total: maxCapacity, blocked: true, closureReason: closure.reason };
@@ -245,8 +245,8 @@ async function getStrategy2SlotAvailability(venue, dateStr) {
   const slotKeys = ['morning', 'afternoon', 'evening'];
   const result = {};
 
-  // 全站公休：沿用既有判斷
-  const closure = await getActiveClosure(dateStr);
+  // 公休（全站或該場地專屬）：沿用既有判斷
+  const closure = await getActiveClosure(dateStr, venue._id);
   if (closure) {
     for (const slot of slotKeys) result[slot] = { remaining: 0, total: maxCapacity, blocked: true, closureReason: closure.reason };
     return result;
@@ -506,7 +506,7 @@ router.get('/venues/:id/strategy2-slots', async (req, res) => {
     // durationMinutes=0 means all-day; must handle 0 explicitly (falsy)
     const dur = durationMinutes !== undefined ? parseInt(durationMinutes, 10) : 90;
 
-    const closure = await getActiveClosure(date);
+    const closure = await getActiveClosure(date, venue._id);
     if (closure) return res.json({ slots: [], closed: true, reason: closure.reason });
 
     const slots = await getAvailableSlots(
@@ -732,8 +732,8 @@ router.post('/reservations', liffAuth, async (req, res) => {
       if (isBeyondBookingWindow(sTime.toISOString().slice(0, 10)))
         return res.status(409).json({ error: '僅開放 8 天內的預約' });
 
-      // 全站公休（伺服器端強制檢查，非僅前端阻擋）
-      const closureS2 = await getActiveClosure(sTime.toISOString().slice(0, 10));
+      // 公休（全站或該場地專屬，伺服器端強制檢查，非僅前端阻擋）
+      const closureS2 = await getActiveClosure(sTime.toISOString().slice(0, 10), venueId);
       if (closureS2) return res.status(409).json({ error: `公休：${closureS2.reason}` });
 
       // 營業時間範圍（伺服器端強制檢查，非僅前端阻擋）：
@@ -809,8 +809,8 @@ router.post('/reservations', liffAuth, async (req, res) => {
     if (isBeyondBookingWindow(dateStr))
       return res.status(409).json({ error: '僅開放 8 天內的預約' });
 
-    // 全站公休（伺服器端強制檢查，非僅前端阻擋）
-    const closureS1 = await getActiveClosure(dateStr);
+    // 公休（全站或該場地專屬，伺服器端強制檢查，非僅前端阻擋）
+    const closureS1 = await getActiveClosure(dateStr, venueId);
     if (closureS1) return res.status(409).json({ error: `公休：${closureS1.reason}` });
 
     const avail   = await getSlotAvailability(venueId, venue.maxCapacityPerSlot, dateStr);

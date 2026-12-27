@@ -162,18 +162,27 @@ function BlockedSlotsSection({ venues }) {
 
 // ── Closure Days section (全站公休日管理) ───────────────────────────────────
 function ClosureDaysSection() {
+  const [venues, setVenues]       = useState([]);
   const [days, setDays]           = useState([]);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate]     = useState('');
   const [reason, setReason]       = useState('');
+  const [scopeVenueId, setScopeVenueId] = useState(''); // '' = 全站
+  const [filterVenueId, setFilterVenueId] = useState(''); // '' = 全部
   const [saving, setSaving]       = useState(false);
 
   const today = new Date().toISOString().slice(0, 10);
 
-  const loadDays = useCallback(() => {
-    authFetch(`${API_BASE}/api/closure-days`).then(r => r.json())
-      .then(d => setDays(Array.isArray(d) ? d : [])).catch(() => {});
+  useEffect(() => {
+    authFetch(`${API_BASE}/api/venues`).then(r => r.json())
+      .then(d => setVenues(Array.isArray(d) ? d : [])).catch(() => {});
   }, []);
+
+  const loadDays = useCallback(() => {
+    const qs = filterVenueId ? `?venueId=${filterVenueId}` : '';
+    authFetch(`${API_BASE}/api/closure-days${qs}`).then(r => r.json())
+      .then(d => setDays(Array.isArray(d) ? d : [])).catch(() => {});
+  }, [filterVenueId]);
   useEffect(loadDays, [loadDays]);
 
   async function handleAdd() {
@@ -184,10 +193,10 @@ function ClosureDaysSection() {
       const res = await authFetch(`${API_BASE}/api/closure-days`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ startDate, endDate: endDate || startDate, reason })
+        body: JSON.stringify({ startDate, endDate: endDate || startDate, reason, venueId: scopeVenueId || null })
       });
       if (!res.ok) { const d = await res.json(); throw new Error(d.error || '新增失敗'); }
-      setStartDate(''); setEndDate(''); setReason('');
+      setStartDate(''); setEndDate(''); setReason(''); setScopeVenueId('');
       loadDays();
     } catch (e) { alert(e.message); }
     finally { setSaving(false); }
@@ -202,9 +211,15 @@ function ClosureDaysSection() {
   return (
     <div style={{ marginTop: '24px', borderTop: '2px solid #f0f0f0', paddingTop: '20px' }}>
       <div style={{ fontWeight: '700', fontSize: '14px', marginBottom: '4px', color: '#333' }}>公休日管理</div>
-      <div style={{ fontSize: '12px', color: '#aaa', marginBottom: '14px' }}>設定後，該期間全站（所有場地、所有預約方式）皆無法預約，前台會顯示您填寫的原因</div>
+      <div style={{ fontSize: '12px', color: '#aaa', marginBottom: '14px' }}>可設定「全站」公休（所有場地都無法預約），也可以只指定某一家分店公休；前台會顯示您填寫的原因</div>
 
       <div style={{ background: '#f9f9f9', borderRadius: '10px', padding: '14px', marginBottom: '16px' }}>
+        <Field label="套用範圍">
+          <select style={inputStyle} value={scopeVenueId} onChange={e => setScopeVenueId(e.target.value)}>
+            <option value="">全站（所有場地）</option>
+            {venues.map(v => <option key={v._id} value={v._id}>{v.name}</option>)}
+          </select>
+        </Field>
         <div style={{ display: 'flex', gap: '8px' }}>
           <div style={{ flex: 1 }}>
             <Field label="起始日期">
@@ -227,6 +242,13 @@ function ClosureDaysSection() {
         </button>
       </div>
 
+      <div style={{ marginBottom: '10px' }}>
+        <select style={{ ...inputStyle, maxWidth: '220px' }} value={filterVenueId} onChange={e => setFilterVenueId(e.target.value)}>
+          <option value="">顯示全部</option>
+          {venues.map(v => <option key={v._id} value={v._id}>只看：{v.name}（含全站）</option>)}
+        </select>
+      </div>
+
       {days.length === 0
         ? <div style={{ color: '#aaa', textAlign: 'center', padding: '16px' }}>尚無公休日設定</div>
         : days.map(d => {
@@ -234,7 +256,15 @@ function ClosureDaysSection() {
           return (
             <div key={d._id} style={{ border: '1px solid #eee', borderRadius: '10px', padding: '10px 14px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <div style={{ fontWeight: '600', fontSize: '14px' }}>{dateStr}</div>
+                <div style={{ fontWeight: '600', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {dateStr}
+                  <span style={{
+                    fontSize: '10px', fontWeight: '700', padding: '2px 8px', borderRadius: '10px',
+                    background: d.venueId ? '#e3f2fd' : '#fff3e0', color: d.venueId ? '#1976d2' : '#e65100'
+                  }}>
+                    {d.venueId ? (d.venueName || '指定場地') : '全站'}
+                  </span>
+                </div>
                 <div style={{ fontSize: '12px', color: '#888', marginTop: '2px' }}>{d.reason}</div>
               </div>
               <button onClick={() => handleDelete(d._id)} style={btn('#ffebee', '#c62828')}>刪除</button>
