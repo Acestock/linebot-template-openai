@@ -1993,20 +1993,28 @@ function RevenueBarChart({ rows, period }) {
 }
 
 function AnalyticsTab() {
+  const [venues,  setVenues]  = useState([]);
+  const [venueId, setVenueId] = useState(''); // '' = 全部場地加總
   const [period,  setPeriod]  = useState('month');
   const [data,    setData]    = useState(null);
   const [loading, setLoading] = useState(false);
   const [metric,  setMetric]  = useState('revenue'); // 'revenue' | 'visitors'
   const [revenueMode, setRevenueMode] = useState('net'); // 'net'=實收營收 | 'gross'=總預計營收
 
+  useEffect(() => {
+    authFetch(`${API_BASE}/api/venues`).then(r => r.json())
+      .then(d => setVenues(Array.isArray(d) ? d : [])).catch(() => {});
+  }, []);
+
   const load = useCallback(() => {
     setLoading(true);
-    authFetch(`${API_BASE}/api/analytics?period=${period}&revenueMode=${revenueMode}`)
+    const venueQs = venueId ? `&venueId=${venueId}` : '';
+    authFetch(`${API_BASE}/api/analytics?period=${period}&revenueMode=${revenueMode}${venueQs}`)
       .then(r => r.json())
       .then(setData)
       .catch(() => setData(null))
       .finally(() => setLoading(false));
-  }, [period, revenueMode]);
+  }, [period, revenueMode, venueId]);
   useEffect(load, [load]);
 
   const fmtMoney = n => `$${Number(n).toLocaleString()}`;
@@ -2035,6 +2043,19 @@ function AnalyticsTab() {
 
   return (
     <div>
+      {/* Venue selector */}
+      <div style={{ display: 'flex', gap: '6px', marginBottom: '10px', alignItems: 'center' }}>
+        <span style={{ fontSize: '12px', color: '#888', fontWeight: '600' }}>場地</span>
+        <select
+          value={venueId}
+          onChange={e => setVenueId(e.target.value)}
+          style={{ ...inputStyle, width: 'auto', minWidth: '140px', padding: '5px 10px', fontSize: '13px' }}
+        >
+          <option value="">全部場地（加總）</option>
+          {venues.map(v => <option key={v._id} value={v._id}>{v.name}</option>)}
+        </select>
+      </div>
+
       {/* Period selector */}
       <div style={{ display: 'flex', gap: '6px', marginBottom: '16px' }}>
         {PERIOD_OPTIONS.map(o => (
@@ -2135,8 +2156,8 @@ function AnalyticsTab() {
             </div>
           </div>
 
-          {/* Venue breakdown */}
-          {data.byVenue.length > 0 && (
+          {/* Venue breakdown — 只在「全部場地」檢視時顯示，選定單一場地時跟上面總額重複沒意義 */}
+          {!venueId && data.byVenue.length > 0 && (
             <div style={{ marginBottom: '16px' }}>
               <div style={{ fontWeight: '700', fontSize: '13px', marginBottom: '8px' }}>各場地收入</div>
               <div style={{ border: '1px solid #eee', borderRadius: '10px', overflow: 'hidden' }}>
