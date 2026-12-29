@@ -1188,6 +1188,8 @@ router.put('/rich-menu/:id', async (req, res) => {
 
 // ─── Venues ──────────────────────────────────────────────────────────────────
 const Venue        = require('../models/Venue');
+const { isAccountConfigured: isNewebpayAccountConfigured } = require('../services/newebpayService');
+const { isAccountConfigured: isLinepayAccountConfigured }  = require('../services/linepayService');
 const VenuePlan    = require('../models/VenuePlan');
 const Announcement = require('../models/Announcement');
 const Reservation  = require('../models/Reservation');
@@ -1225,6 +1227,15 @@ router.delete('/venues/:id', async (req, res) => {
     await Venue.findByIdAndDelete(req.params.id);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/payment-accounts — 後台場地設定頁判斷「第二組收款帳號是否已設定」用，
+// 只回傳布林值，不會把任何金鑰/密碼內容傳到前端
+router.get('/payment-accounts', (req, res) => {
+  res.json({
+    newebpay: { account2Available: isNewebpayAccountConfigured(2) },
+    linepay:  { account2Available: isLinepayAccountConfigured(2) }
+  });
 });
 
 // ─── Venue Plans ──────────────────────────────────────────────────────────────

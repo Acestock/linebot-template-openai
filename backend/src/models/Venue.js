@@ -29,7 +29,11 @@ const VenueSchema = new mongoose.Schema({
     ratio2h:          { type: Number, default: 0.60 },
     ratio3h:          { type: Number, default: 0.80 },
     maxCapacityBlock: { type: Number, default: 2 }
-  }
+  },
+  // ── 多收款帳號綁定（分店各自收款）─────────────────────────────────────────────
+  // 1＝使用環境變數原本那組（NEWEBPAY_*／LINEPAY_*）；2＝使用 _2 那組（NEWEBPAY_*_2／LINEPAY_*_2）
+  newebpayAccount: { type: Number, enum: [1, 2], default: 1 },
+  linepayAccount:  { type: Number, enum: [1, 2], default: 1 }
 });
 
 module.exports = mongoose.model('Venue', VenueSchema);

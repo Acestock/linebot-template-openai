@@ -19,6 +19,7 @@ const ReservationSchema = new mongoose.Schema({
   unpaidExit:       { type: Boolean, default: false },
   paymentRef:       { type: String, default: '' },
   paymentMethod:    { type: String, enum: ['newebpay', 'linepay'], default: 'newebpay' },
+  paymentAccount:   { type: Number, enum: [1, 2], default: 1 }, // 這筆付款實際用的是哪一組收款帳號（對應場地的 newebpayAccount/linepayAccount）
   linepayPendingAmount: { type: Number, default: 0 }, // LINE Pay Request 當下實際送出的金額，Confirm 時原封不動沿用，避免跟 discountAmount 殘留值算出不同金額
   qrToken:          { type: String, default: '' },
   note:             { type: String, default: '' },

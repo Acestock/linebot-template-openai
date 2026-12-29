@@ -83,7 +83,9 @@ router.all('/confirm', async (req, res) => {
       const effectiveAmount = r.linepayPendingAmount > 0
         ? r.linepayPendingAmount
         : Math.max(1, Math.round(r.totalPrice - (r.discountAmount || 0)));
-      const { valid, result } = await confirmPayment(transactionId, effectiveAmount);
+      // 用發起付款當下存的 paymentAccount，確保 Confirm 用的是跟 Request 當初同一組
+      // 收款帳號的金鑰（不同分店可能綁不同組，金鑰不對 LINE Pay 會驗證失敗）
+      const { valid, result } = await confirmPayment(transactionId, effectiveAmount, 'TWD', r.paymentAccount || 1);
 
       if (valid) {
         r.paymentStatus = 'paid';

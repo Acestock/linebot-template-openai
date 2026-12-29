@@ -4,13 +4,23 @@ const https = require('https');
 // LINE Pay Online API v3
 // Docs: https://developers.line.biz/en/docs/line-pay/
 
-const getCfg = () => ({
-  channelId:     process.env.LINEPAY_CHANNEL_ID     || '',
-  channelSecret: process.env.LINEPAY_CHANNEL_SECRET || '',
-  hostname: process.env.LINEPAY_SANDBOX === 'false'
-    ? 'api-pay.line.me'
-    : 'sandbox-api-pay.line.me'
-});
+// account: 1（預設）或 2（分店專用，見 LINEPAY_*_2 環境變數）
+const getCfg = (account = 1) => {
+  const suffix = account === 2 ? '_2' : '';
+  return {
+    channelId:     process.env[`LINEPAY_CHANNEL_ID${suffix}`]     || '',
+    channelSecret: process.env[`LINEPAY_CHANNEL_SECRET${suffix}`] || '',
+    hostname: process.env.LINEPAY_SANDBOX === 'false'
+      ? 'api-pay.line.me'
+      : 'sandbox-api-pay.line.me'
+  };
+};
+
+// 後台檢查「第二組帳號是否已設定」用，不回傳任何密鑰內容
+function isAccountConfigured(account) {
+  const cfg = getCfg(account);
+  return !!(cfg.channelId && cfg.channelSecret);
+}
 
 // HMAC-SHA256(ChannelSecret, ChannelSecret + URI + RequestBody + Nonce) → Base64
 function genSignature(channelSecret, path, bodyStr, nonce) {
@@ -18,10 +28,11 @@ function genSignature(channelSecret, path, bodyStr, nonce) {
   return crypto.createHmac('sha256', channelSecret).update(base, 'utf8').digest('base64');
 }
 
-function callLinePay(method, path, body) {
-  const cfg = getCfg();
+function callLinePay(method, path, body, account = 1) {
+  const cfg = getCfg(account);
   if (!cfg.channelId || !cfg.channelSecret) {
-    return Promise.reject(new Error('LINEPAY_CHANNEL_ID / LINEPAY_CHANNEL_SECRET 未設定'));
+    const suffix = account === 2 ? '_2' : '';
+    return Promise.reject(new Error(`LINEPAY_CHANNEL_ID${suffix} / LINEPAY_CHANNEL_SECRET${suffix} 未設定`));
   }
   const nonce   = crypto.randomUUID();
   const bodyStr = body ? JSON.stringify(body) : '';
@@ -58,7 +69,7 @@ function callLinePay(method, path, body) {
  * （折扣後），呼叫前請先算好 effectivePrice 再傳進來。
  * 回傳 { transactionId, paymentUrl, orderId }。
  */
-async function requestPayment(reservation) {
+async function requestPayment(reservation, account = 1) {
   const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
   const liffId = process.env.LIFF_ID || '';
 
@@ -83,7 +94,7 @@ async function requestPayment(reservation) {
     redirectUrls: { confirmUrl, cancelUrl }
   };
 
-  const result = await callLinePay('POST', '/v3/payments/request', body);
+  const result = await callLinePay('POST', '/v3/payments/request', body, account);
   if (result.returnCode !== '0000' || !result.info?.paymentUrl?.web) {
     throw new Error(`LINE Pay 請求失敗：${result.returnCode} ${result.returnMessage || ''}`);
   }
@@ -98,12 +109,12 @@ async function requestPayment(reservation) {
  * 跟 LINE Pay 確認付款。amount 必須跟 requestPayment 當初送出的金額完全一致。
  * 回傳 { valid, result }，valid=false 代表確認失敗（金額不符/交易無效等）。
  */
-async function confirmPayment(transactionId, amount, currency = 'TWD') {
+async function confirmPayment(transactionId, amount, currency = 'TWD', account = 1) {
   const result = await callLinePay('POST', `/v3/payments/${transactionId}/confirm`, {
     amount: Math.max(1, Math.round(amount)),
     currency
-  });
+  }, account);
   return { valid: result.returnCode === '0000', result };
 }
 
-module.exports = { requestPayment, confirmPayment };
+module.exports = { requestPayment, confirmPayment, isAccountConfigured };

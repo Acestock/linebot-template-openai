@@ -282,13 +282,18 @@ function VenueTab() {
   const [form, setForm]       = useState(null);
   const [saving, setSaving]   = useState(false);
   const [bypassText, setBypassText] = useState('');
+  const [paymentAccounts, setPaymentAccounts] = useState({ newebpay: { account2Available: false }, linepay: { account2Available: false } });
 
   const load = useCallback(() => {
     authFetch(`${API_BASE}/api/venues`).then(r => r.json()).then(setVenues).catch(() => {});
   }, []);
   useEffect(load, [load]);
 
-  const emptyForm = { name: '', address: '', transportInfo: '', imageUrl: '', imageUrls: [], businessHours: '', facilities: '', rules: '', howToUse: '', color: '#2196F3', maxCapacityPerSlot: 10, isActive: true, strategy: 1, s2OpenHour: 7, s2CloseHour: 22, shortSession: { enabled: false, minHourPrice: 40, ratio1h: 0.25, ratio2h: 0.60, ratio3h: 0.80, maxCapacityBlock: 2 }, maintenanceMode: false, maintenanceBypassUserIds: [] };
+  useEffect(() => {
+    authFetch(`${API_BASE}/api/payment-accounts`).then(r => r.json()).then(setPaymentAccounts).catch(() => {});
+  }, []);
+
+  const emptyForm = { name: '', address: '', transportInfo: '', imageUrl: '', imageUrls: [], businessHours: '', facilities: '', rules: '', howToUse: '', color: '#2196F3', maxCapacityPerSlot: 10, isActive: true, strategy: 1, s2OpenHour: 7, s2CloseHour: 22, shortSession: { enabled: false, minHourPrice: 40, ratio1h: 0.25, ratio2h: 0.60, ratio3h: 0.80, maxCapacityBlock: 2 }, maintenanceMode: false, maintenanceBypassUserIds: [], newebpayAccount: 1, linepayAccount: 1 };
 
   async function save() {
     if (!form.name) return alert('請輸入場地名稱');
@@ -458,6 +463,38 @@ function VenueTab() {
                   </div>
                 </>
               )}
+            </div>
+
+            {/* Payment account binding */}
+            <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid #f0f0f0' }}>
+              <div style={{ fontWeight: '600', fontSize: '13px', color: '#555', marginBottom: '4px' }}>收款帳號綁定</div>
+              <div style={{ fontSize: '11px', color: '#aaa', marginBottom: '10px' }}>
+                帳號 2 需要在 Railway 環境變數另外設定對應的 _2 變數（例如 NEWEBPAY_HASH_IV_2），設定後這裡才能選
+              </div>
+              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                <Field label="藍新收款帳號">
+                  {paymentAccounts.newebpay.account2Available ? (
+                    <select style={{ ...inputStyle, width: '140px' }} value={form.newebpayAccount ?? 1}
+                      onChange={e => setForm(f => ({ ...f, newebpayAccount: +e.target.value }))}>
+                      <option value={1}>帳號 1（預設）</option>
+                      <option value={2}>帳號 2</option>
+                    </select>
+                  ) : (
+                    <div style={{ fontSize: '13px', color: '#aaa', padding: '8px 0' }}>帳號 1（預設，尚未設定第二組）</div>
+                  )}
+                </Field>
+                <Field label="LINE Pay 收款帳號">
+                  {paymentAccounts.linepay.account2Available ? (
+                    <select style={{ ...inputStyle, width: '140px' }} value={form.linepayAccount ?? 1}
+                      onChange={e => setForm(f => ({ ...f, linepayAccount: +e.target.value }))}>
+                      <option value={1}>帳號 1（預設）</option>
+                      <option value={2}>帳號 2</option>
+                    </select>
+                  ) : (
+                    <div style={{ fontSize: '13px', color: '#aaa', padding: '8px 0' }}>帳號 1（預設，尚未設定第二組）</div>
+                  )}
+                </Field>
+              </div>
             </div>
 
             {/* Maintenance mode */}

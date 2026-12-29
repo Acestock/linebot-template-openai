@@ -18,14 +18,15 @@ const WaitlistRequest = require('../models/WaitlistRequest');
 const { getAvailableSlots, checkSlotAvailability, checkAndNotifyWaitlist, dateStrFromDate } = require('../services/strategy2Service');
 const { getActiveClosure } = require('../services/closureDayService');
 const { createOrderParams: _ecpayCreateOrder }   = require('../services/ecpayService');
-const { createOrderParams: _newebpayCreateOrder } = require('../services/newebpayService');
+const { createOrderParams: _newebpayCreateOrder, isAccountConfigured: isNewebpayAccountConfigured } = require('../services/newebpayService');
 // Switch gateway via env: PAYMENT_GATEWAY=ecpay to fall back to ECPay (default: newebpay)
 // email（選填）：僅 NewebPay 支援帶入預先填好付款人信箱，ECPay 端會忽略多餘的參數
-const createOrderParams = (reservation, email) =>
+// account（選填，1或2）：對應場地綁定的收款帳號，ECPay 目前不分帳號、忽略這個參數
+const createOrderParams = (reservation, email, account) =>
   (process.env.PAYMENT_GATEWAY || 'newebpay').toLowerCase() === 'ecpay'
     ? _ecpayCreateOrder(reservation)
-    : _newebpayCreateOrder(reservation, email);
-const { requestPayment: requestLinePay } = require('../services/linepayService');
+    : _newebpayCreateOrder(reservation, email, account);
+const { requestPayment: requestLinePay, isAccountConfigured: isLinepayAccountConfigured } = require('../services/linepayService');
 const { pushMessage } = require('../services/lineService');
 const {
   timeToMinutes,
@@ -1096,19 +1097,26 @@ router.post('/reservations/:id/payment', liffAuth, async (req, res) => {
       ? { ...r.toObject(), totalPrice: effectivePrice }
       : r;
 
+    // 這筆預約的場地綁定哪一組收款帳號（見 Venue.newebpayAccount/linepayAccount）
+    const venueForPayment = await Venue.findById(r.venueId).lean();
+
     if (req.body.method === 'linepay') {
-      const { transactionId, paymentUrl } = await requestLinePay(reservationForPayment);
+      const lpAccount = venueForPayment?.linepayAccount === 2 ? 2 : 1;
+      const { transactionId, paymentUrl } = await requestLinePay(reservationForPayment, lpAccount);
       r.paymentRef = transactionId;
       r.paymentMethod = 'linepay';
+      r.paymentAccount = lpAccount;
       r.linepayPendingAmount = reservationForPayment.totalPrice; // Confirm 時原封不動沿用，不重新計算
       await r.save();
       return res.json({ redirectUrl: paymentUrl });
     }
 
+    const nbAccount = venueForPayment?.newebpayAccount === 2 ? 2 : 1;
     const customerSetting = await CustomerSetting.findOne({ lineUserId: req.liffUser.lineUserId }).lean();
-    const { params, apiUrl, tradeNo } = createOrderParams(reservationForPayment, customerSetting?.email);
+    const { params, apiUrl, tradeNo } = createOrderParams(reservationForPayment, customerSetting?.email, nbAccount);
     r.paymentRef = tradeNo;
     r.paymentMethod = 'newebpay';
+    r.paymentAccount = nbAccount;
     await r.save();
 
     res.json({ form: { action: apiUrl, fields: params } });

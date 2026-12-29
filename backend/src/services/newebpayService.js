@@ -3,14 +3,25 @@ const crypto = require('crypto');
 // NewebPay MPG v2.0 payment gateway integration
 // Docs: https://www.newebpay.com/website/Page/content/download_api
 
-const getCfg = () => ({
-  MerchantID: process.env.NEWEBPAY_MERCHANT_ID || '',
-  HashKey:    process.env.NEWEBPAY_HASH_KEY    || '',
-  HashIV:     process.env.NEWEBPAY_HASH_IV     || '',
-  apiUrl: process.env.NEWEBPAY_TEST === 'false'
-    ? 'https://core.newebpay.com/MPG/mpg_gateway'
-    : 'https://ccore.newebpay.com/MPG/mpg_gateway'
-});
+// account: 1（預設，總店/第一組）或 2（分店專用，見 NEWEBPAY_*_2 環境變數）。
+// 第二組沒設定就會是空字串，呼叫端（createOrderParams）會在那之前就先擋掉。
+const getCfg = (account = 1) => {
+  const suffix = account === 2 ? '_2' : '';
+  return {
+    MerchantID: process.env[`NEWEBPAY_MERCHANT_ID${suffix}`] || '',
+    HashKey:    process.env[`NEWEBPAY_HASH_KEY${suffix}`]    || '',
+    HashIV:     process.env[`NEWEBPAY_HASH_IV${suffix}`]     || '',
+    apiUrl: process.env.NEWEBPAY_TEST === 'false'
+      ? 'https://core.newebpay.com/MPG/mpg_gateway'
+      : 'https://ccore.newebpay.com/MPG/mpg_gateway'
+  };
+};
+
+// 後台檢查「第二組帳號是否已設定」用，不回傳任何密鑰內容
+function isAccountConfigured(account) {
+  const cfg = getCfg(account);
+  return !!(cfg.MerchantID && cfg.HashKey && cfg.HashIV);
+}
 
 // AES-256-CBC encrypt → hex output (PKCS7 padding)
 function aesEncrypt(plaintext, key, iv) {
@@ -50,13 +61,13 @@ function genTradeSha(tradeInfo, key, iv) {
  * Mutates reservation.paymentRef with the MerchantOrderNo.
  * email（選填）：已記住的付款人信箱，會帶入 MPG 頁面的「付款人信箱」欄位預先填好。
  */
-function createOrderParams(reservation, email) {
-  const cfg = getCfg();
+function createOrderParams(reservation, email, account = 1) {
+  const cfg = getCfg(account);
   if (!cfg.MerchantID || !cfg.HashKey || !cfg.HashIV) {
-    throw new Error('NEWEBPAY_MERCHANT_ID / NEWEBPAY_HASH_KEY / NEWEBPAY_HASH_IV 未設定');
+    throw new Error(`NEWEBPAY_MERCHANT_ID${account === 2 ? '_2' : ''} / NEWEBPAY_HASH_KEY${account === 2 ? '_2' : ''} / NEWEBPAY_HASH_IV${account === 2 ? '_2' : ''} 未設定`);
   }
   if (cfg.HashKey.length !== 32 || cfg.HashIV.length !== 16) {
-    throw new Error('NEWEBPAY_HASH_KEY 須為 32 字元，NEWEBPAY_HASH_IV 須為 16 字元');
+    throw new Error(`NEWEBPAY_HASH_KEY${account === 2 ? '_2' : ''} 須為 32 字元，NEWEBPAY_HASH_IV${account === 2 ? '_2' : ''} 須為 16 字元`);
   }
 
   const appUrl   = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -106,29 +117,33 @@ function createOrderParams(reservation, email) {
 
 /**
  * Verify TradeSha and decrypt TradeInfo from a NewebPay notify POST body.
- * Returns { valid: false } on failure, or { valid: true, tradeData } on success.
+ * 依序試帳號 1、帳號 2（有設定才會試）的金鑰，哪一組驗章通過就是哪一組——
+ * 不依賴 NewebPay 是否有在 body 裡明碼帶 MerchantID，純用簽章結果判斷，較可靠。
+ * Returns { valid: false } on failure, or { valid: true, tradeData, account } on success.
  */
 function verifyAndDecrypt(body) {
-  const cfg = getCfg();
   const { TradeInfo, TradeSha } = body;
   if (!TradeInfo || !TradeSha) return { valid: false };
 
-  const expected = genTradeSha(TradeInfo, cfg.HashKey, cfg.HashIV);
-  if (expected !== TradeSha) {
-    console.warn('[NewebPay] TradeSha mismatch', { expected, received: TradeSha });
-    return { valid: false };
+  const accounts = [1, ...(isAccountConfigured(2) ? [2] : [])];
+
+  for (const account of accounts) {
+    const cfg = getCfg(account);
+    if (!cfg.HashKey || !cfg.HashIV) continue;
+
+    const expected = genTradeSha(TradeInfo, cfg.HashKey, cfg.HashIV);
+    if (expected !== TradeSha) continue;
+
+    try {
+      const raw = aesDecrypt(TradeInfo, cfg.HashKey, cfg.HashIV);
+      return { valid: true, tradeData: JSON.parse(raw), account };
+    } catch (e) {
+      console.warn(`[NewebPay] Decrypt/parse failed (account ${account}):`, e.message);
+    }
   }
 
-  let tradeData;
-  try {
-    const raw = aesDecrypt(TradeInfo, cfg.HashKey, cfg.HashIV);
-    tradeData = JSON.parse(raw);
-  } catch (e) {
-    console.warn('[NewebPay] Decrypt/parse failed:', e.message);
-    return { valid: false };
-  }
-
-  return { valid: true, tradeData };
+  console.warn('[NewebPay] TradeSha mismatch against all configured accounts');
+  return { valid: false };
 }
 
 /**
@@ -137,13 +152,13 @@ function verifyAndDecrypt(body) {
  * Mutates purchase.paymentRef with the MerchantOrderNo (caller must save).
  * email（選填）：已記住的付款人信箱，會帶入 MPG 頁面的「付款人信箱」欄位預先填好。
  */
-function createHourOrderParams(purchase, email) {
-  const cfg = getCfg();
+function createHourOrderParams(purchase, email, account = 1) {
+  const cfg = getCfg(account);
   if (!cfg.MerchantID || !cfg.HashKey || !cfg.HashIV) {
-    throw new Error('NEWEBPAY_MERCHANT_ID / NEWEBPAY_HASH_KEY / NEWEBPAY_HASH_IV 未設定');
+    throw new Error(`NEWEBPAY_MERCHANT_ID${account === 2 ? '_2' : ''} / NEWEBPAY_HASH_KEY${account === 2 ? '_2' : ''} / NEWEBPAY_HASH_IV${account === 2 ? '_2' : ''} 未設定`);
   }
   if (cfg.HashKey.length !== 32 || cfg.HashIV.length !== 16) {
-    throw new Error('NEWEBPAY_HASH_KEY 須為 32 字元，NEWEBPAY_HASH_IV 須為 16 字元');
+    throw new Error(`NEWEBPAY_HASH_KEY${account === 2 ? '_2' : ''} 須為 32 字元，NEWEBPAY_HASH_IV${account === 2 ? '_2' : ''} 須為 16 字元`);
   }
 
   const appUrl    = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -188,4 +203,4 @@ function createHourOrderParams(purchase, email) {
   return { params, apiUrl: cfg.apiUrl, tradeNo };
 }
 
-module.exports = { createOrderParams, createHourOrderParams, verifyAndDecrypt };
+module.exports = { createOrderParams, createHourOrderParams, verifyAndDecrypt, isAccountConfigured };
